@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Tippmeister</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --accent: #58a6ff;
+    --good: #3fb950;
+    --bad: #f85149;
+    --warn: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    user-select: none;
+  }
+  #app {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(13, 17, 23, 0.92);
+    backdrop-filter: blur(6px);
+    z-index: 10;
+    text-align: center;
+    padding: 24px;
+  }
+  .overlay h1 {
+    font-size: clamp(40px, 7vw, 72px);
+    letter-spacing: 4px;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--accent), var(--good));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .overlay p { color: var(--muted); margin-bottom: 28px; max-width: 480px; line-height: 1.5; }
+  .difficulty {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    justify-content: center;
+    align-items: stretch;
+    margin-bottom: 24px;
+    width: 100%;
+    max-width: 320px;
+  }
+  .diff-btn {
+    background: var(--panel);
+    border: 2px solid #30363d;
+    color: var(--text);
+    padding: 14px 28px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform .08s, border-color .15s, background .15s;
+    width: 100%;
+  }
+  .diff-btn:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .diff-btn .sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
+  .highscore-box {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 16px 24px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .highscore-box strong { color: var(--warn); font-size: 18px; }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 16px;
+    z-index: 5;
+    pointer-events: none;
+    font-size: 14px;
+    flex-wrap: nowrap;
+  }
+  .hud-item {
+    background: rgba(22, 27, 34, 0.85);
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+  }
+  .hud-item .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .hud-item .value { font-size: 20px; font-weight: 700; }
+  #score .value { color: var(--accent); }
+  #streak .value { color: var(--warn); }
+  #lives .value { color: var(--bad); letter-spacing: 2px; }
+
+  /* Falling phrases */
+  #playfield {
+    position: absolute;
+    inset: 90px 0 80px 0;
+    overflow: hidden;
+  }
+  .phrase {
+    position: absolute;
+    font-size: 22px;
+    font-weight: 500;
+    padding: 10px 16px;
+    background: rgba(22, 27, 34, 0.9);
+    border: 2px solid #30363d;
+    border-radius: 8px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    transition: border-color .2s, transform .2s;
+  }
+  .phrase.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
+  }
+  .phrase.danger { border-color: var(--bad); }
+  .phrase .typed { color: var(--good); }
+  .phrase .untyped { color: var(--text); }
+  .phrase .cursor {
+    display: inline-block;
+    width: 2px;
+    background: var(--accent);
+    animation: blink 0.7s infinite;
+    vertical-align: middle;
+    height: 1em;
+    margin: 0 1px;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .pop {
+    position: absolute;
+    pointer-events: none;
+    color: var(--good);
+    font-weight: 700;
+    font-size: 24px;
+    animation: pop 0.8s ease-out forwards;
+  }
+  @keyframes pop {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-50px) scale(1.5); }
+  }
+
+  /* Input bar */
+  #inputbar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: var(--panel);
+    border-top: 2px solid #30363d;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 5;
+    flex-wrap: wrap;
+  }
+  #inputhint { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; text-align: center; line-height: 1.4; }
+  #inputhint strong { color: var(--accent); }
+  #wpm { color: var(--accent); font-weight: 600; }
+
+  #focus-warning {
+    position: absolute;
+    bottom: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--warn);
+    color: #0d1117;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    z-index: 8;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    cursor: pointer;
+    display: none;
+  }
+
+  .ready-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 48px;
+    font-weight: 800;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(88,166,255,0.6);
+    z-index: 7;
+    pointer-events: none;
+    animation: readyFade 1.2s ease-out forwards;
+  }
+  @keyframes readyFade {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+    20% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
+  }
+
+  .shake { animation: shake 0.2s; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border: none;
+    color: white;
+    padding: 12px 32px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 10px;
+    cursor: pointer;
+    margin-top: 8px;
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+</style>
+</head>
+<body tabindex="0">
+<div id="app">
+
+  <div id="hud" style="display:none">
+    <div class="hud-item" id="score"><div class="label">Punkte</div><div class="value">0</div></div>
+    <div class="hud-item" id="streak"><div class="label">Combo</div><div class="value">×1</div></div>
+    <div class="hud-item" id="lives"><div class="label">Leben</div><div class="value">♥♥♥</div></div>
+  </div>
+
+  <div id="playfield"></div>
+
+  <div id="inputbar" style="display:none">
+    <span id="inputhint"><strong>Tipp mit der Tastatur</strong> — der erste passende Buchstabe wählt einen Satz aus.</span>
+    <span id="wpm">0 WPM</span>
+  </div>
+
+  <div id="focus-warning">⌨️ Klicke ins Spielfeld, damit die Tastatur funktioniert</div>
+
+  <div id="start" class="overlay">
+    <h1>TIPPMEISTER</h1>
+    <p><strong style="color:var(--accent)">Tipp einfach mit der Tastatur drauflos</strong> — kein Eingabefeld zum Klicken. Sätze fallen von oben, tippe sie ab, bevor sie unten ankommen. Drei Leben, Combo bis ×5.</p>
+    <div class="difficulty">
+      <button class="diff-btn" data-diff="leicht">Einfach<span class="sub">Kurze Wörter</span></button>
+      <button class="diff-btn" data-diff="normal">Normal<span class="sub">Phrasen</span></button>
+      <button class="diff-btn" data-diff="schwer">Schwer<span class="sub">Ganze Sätze</span></button>
+    </div>
+    <div class="highscore-box">Highscore: <strong id="hs-display">0</strong></div>
+  </div>
+
+  <div id="gameover" class="overlay" style="display:none">
+    <h1 style="background: linear-gradient(90deg, var(--bad), var(--warn)); -webkit-background-clip: text; background-clip: text; color: transparent;">GAME OVER</h1>
+    <p>Endpunktzahl: <strong id="final-score" style="color: var(--accent); font-size: 32px;">0</strong></p>
+    <p id="hs-new" style="color: var(--warn); display: none;">🏆 Neuer Highscore!</p>
+    <p>Beste Combo: <strong id="best-streak" style="color: var(--warn);">×1</strong> · Genauigkeit: <strong id="accuracy">100%</strong></p>
+    <button class="btn-primary" id="play-again">Nochmal</button>
+  </div>
+
+</div>
+
+<script>
+const PHRASES = {
+  leicht: ['Haus', 'Auto', 'Buch', 'Tisch', 'Wasser', 'Brot', 'Hund', 'Katze',
+           'Sonne', 'Mond', 'Stern', 'Baum', 'Blume', 'Vogel', 'Fisch', 'Apfel',
+           'Berg', 'Meer', 'Wolke', 'Wind', 'Tag', 'Nacht', 'Regen', 'Schnee',
+           'Stadt', 'Land', 'Fluss', 'Wald', 'Garten', 'Schule', 'Lied', 'Tanz'],
+  normal: ['Guten Morgen', 'Wie geht es dir', 'Vielen Dank', 'Bis bald',
+           'Schöner Tag', 'Gute Nacht', 'Auf Wiedersehen', 'Bitte schön',
+           'Kein Problem', 'Sehr gerne', 'Alles klar', 'Bis später',
+           'Viel Spaß', 'Mach es gut', 'Frohes Fest', 'Pass auf dich auf',
+           'Wir sehen uns', 'Schöne Grüße', 'Es ist mir egal', 'Das ist toll',
+           'Endlich Wochenende', 'Heute regnet es', 'Bis morgen früh'],
+  schwer: ['Der schnelle Fuchs springt über den faulen Hund.',
+           'Heute scheint die Sonne besonders hell am Himmel.',
+           'Ich gehe heute Abend mit Freunden ins Kino.',
+           'Können wir uns morgen Nachmittag im Café treffen?',
+           'Der Kaffee ist heute besonders heiß und stark.',
+           'Sie spielt jeden Abend stundenlang Klavier im Wohnzimmer.',
+           'Am Wochenende fahren wir gemeinsam ans Meer.',
+           'Das Buch lese ich schon seit über zwei Wochen.',
+           'Im Garten blühen die ersten Tulpen wunderschön.',
+           'Berlin ist eine besonders spannende Stadt zum Leben.',
+           'Mein Hund liebt es, im Park herumzutollen.',
+           'Die Bibliothek schließt heute schon um fünf Uhr.']
+};
+
+const CONFIG = {
+  leicht: { fallSpeed: 18, spawnInterval: 2800, maxOnScreen: 2, pointsPerChar: 8 },
+  normal: { fallSpeed: 24, spawnInterval: 2400, maxOnScreen: 3, pointsPerChar: 10 },
+  schwer: { fallSpeed: 32, spawnInterval: 2200, maxOnScreen: 4, pointsPerChar: 14 }
+};
+
+const state = {
+  difficulty: 'normal',
+  phrases: [],
+  active: null,
+  score: 0,
+  streak: 0,
+  bestStreak: 0,
+  lives: 3,
+  running: false,
+  lastSpawn: 0,
+  lastTime: 0,
+  keysCorrect: 0,
+  keysTotal: 0,
+  startTime: 0,
+  spawnIndex: 0
+};
+
+const playfield = document.getElementById('playfield');
+const startScreen = document.getElementById('start');
+const gameoverScreen = document.getElementById('gameover');
+const hud = document.getElementById('hud');
+const inputbar = document.getElementById('inputbar');
+
+function loadHighscore() {
+  return parseInt(localStorage.getItem('tippmeister-hs') || '0', 10);
+}
+function saveHighscore(score) {
+  const current = loadHighscore();
+  if (score > current) {
+    localStorage.setItem('tippmeister-hs', String(score));
+    return true;
+  }
+  return false;
+}
+document.getElementById('hs-display').textContent = loadHighscore();
+
+// Focus tracking — show warning if iframe loses focus mid-game
+const focusWarning = document.getElementById('focus-warning');
+window.addEventListener('blur', () => {
+  if (state.running) focusWarning.style.display = 'block';
+});
+window.addEventListener('focus', () => {
+  focusWarning.style.display = 'none';
+});
+focusWarning.addEventListener('click', () => {
+  window.focus();
+  document.body.focus();
+  focusWarning.style.display = 'none';
+});
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => start(btn.dataset.diff));
+});
+document.getElementById('play-again').addEventListener('click', () => {
+  gameoverScreen.style.display = 'none';
+  startScreen.style.display = 'flex';
+  document.getElementById('hs-display').textContent = loadHighscore();
+});
+
+function start(diff) {
+  state.difficulty = diff;
+  state.phrases.forEach(p => p.el.remove());
+  state.phrases = [];
+  state.active = null;
+  state.score = 0;
+  state.streak = 0;
+  state.bestStreak = 0;
+  state.lives = 3;
+  state.running = true;
+  state.lastSpawn = performance.now();
+  state.lastTime = performance.now();
+  state.keysCorrect = 0;
+  state.keysTotal = 0;
+  state.startTime = performance.now();
+  state.spawnIndex = 0;
+  updateHUD();
+  startScreen.style.display = 'none';
+  gameoverScreen.style.display = 'none';
+  hud.style.display = 'flex';
+  inputbar.style.display = 'flex';
+
+  const banner = document.createElement('div');
+  banner.className = 'ready-banner';
+  banner.textContent = 'Tipp los!';
+  document.getElementById('app').appendChild(banner);
+  setTimeout(() => banner.remove(), 1200);
+
+  window.focus();
+  document.body.focus();
+
+  spawnPhrase();
+  requestAnimationFrame(tick);
+}
+
+function spawnPhrase() {
+  const cfg = CONFIG[state.difficulty];
+  if (state.phrases.length >= cfg.maxOnScreen) return;
+  const pool = PHRASES[state.difficulty];
+  const text = pool[Math.floor(Math.random() * pool.length)];
+
+  const el = document.createElement('div');
+  el.className = 'phrase';
+  el.innerHTML = `<span class="untyped">${escapeHtml(text)}</span>`;
+  playfield.appendChild(el);
+
+  const pfRect = playfield.getBoundingClientRect();
+  const elWidth = el.offsetWidth;
+  const maxX = Math.max(20, pfRect.width - elWidth - 20);
+  const x = 20 + Math.random() * maxX;
+  el.style.left = x + 'px';
+  el.style.top = '-40px';
+
+  state.phrases.push({
+    el, text, typed: 0, y: -40,
+    speed: cfg.fallSpeed * (0.85 + Math.random() * 0.3)
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+function tick(now) {
+  if (!state.running) return;
+  const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+  state.lastTime = now;
+
+  const pfHeight = playfield.offsetHeight;
+  for (let i = state.phrases.length - 1; i >= 0; i--) {
+    const p = state.phrases[i];
+    p.y += p.speed * dt;
+    p.el.style.top = p.y + 'px';
+    if (p.y > pfHeight * 0.7) p.el.classList.add('danger');
+    if (p.y + p.el.offsetHeight > pfHeight) {
+      loseLife(p);
+    }
+  }
+
+  const cfg = CONFIG[state.difficulty];
+  if (now - state.lastSpawn > cfg.spawnInterval && state.phrases.length < cfg.maxOnScreen) {
+    spawnPhrase();
+    state.lastSpawn = now;
+  }
+
+  updateWPM(now);
+  requestAnimationFrame(tick);
+}
+
+function updateWPM(now) {
+  const minutes = (now - state.startTime) / 60000;
+  if (minutes > 0.05) {
+    const wpm = Math.round((state.keysCorrect / 5) / minutes);
+    document.getElementById('wpm').textContent = wpm + ' WPM';
+  }
+}
+
+function loseLife(phrase) {
+  removePhrase(phrase);
+  if (state.active === phrase) state.active = null;
+  state.lives--;
+  state.streak = 0;
+  flashScreen(false);
+  updateHUD();
+  if (state.lives <= 0) gameOver();
+}
+
+function removePhrase(phrase) {
+  phrase.el.remove();
+  const idx = state.phrases.indexOf(phrase);
+  if (idx >= 0) state.phrases.splice(idx, 1);
+}
+
+function completePhrase(phrase) {
+  const cfg = CONFIG[state.difficulty];
+  const mult = Math.min(5, 1 + Math.floor(state.streak / 3));
+  const gained = phrase.text.replace(/\s/g, '').length * cfg.pointsPerChar * mult;
+  state.score += gained;
+  state.streak++;
+  if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+
+  const rect = phrase.el.getBoundingClientRect();
+  const pfRect = playfield.getBoundingClientRect();
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.textContent = '+' + gained;
+  pop.style.left = (rect.left - pfRect.left + rect.width / 2) + 'px';
+  pop.style.top = (rect.top - pfRect.top) + 'px';
+  playfield.appendChild(pop);
+  setTimeout(() => pop.remove(), 800);
+
+  removePhrase(phrase);
+  state.active = null;
+  updateHUD();
+}
+
+function updateHUD() {
+  document.querySelector('#score .value').textContent = state.score;
+  const mult = Math.min(5, 1 + Math.floor(state.streak / 3));
+  document.querySelector('#streak .value').textContent = '×' + mult;
+  document.querySelector('#lives .value').textContent = '♥'.repeat(state.lives) || '–';
+}
+
+function renderPhrase(phrase) {
+  const typed = phrase.text.slice(0, phrase.typed);
+  const rest = phrase.text.slice(phrase.typed);
+  phrase.el.innerHTML =
+    `<span class="typed">${escapeHtml(typed)}</span>` +
+    `<span class="cursor"></span>` +
+    `<span class="untyped">${escapeHtml(rest)}</span>`;
+}
+
+function resetPhraseRender(phrase) {
+  phrase.el.innerHTML = `<span class="untyped">${escapeHtml(phrase.text)}</span>`;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!state.running) return;
+  if (e.key.length !== 1 && e.key !== 'Backspace') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  if (e.key === 'Backspace') {
+    if (state.active && state.active.typed > 0) {
+      state.active.typed--;
+      renderPhrase(state.active);
+      if (state.active.typed === 0) {
+        resetPhraseRender(state.active);
+        state.active.el.classList.remove('active');
+        state.active = null;
+      }
+    }
+    e.preventDefault();
+    return;
+  }
+
+  state.keysTotal++;
+  const key = e.key;
+
+  if (state.active) {
+    const expected = state.active.text[state.active.typed];
+    if (key === expected) {
+      state.active.typed++;
+      state.keysCorrect++;
+      renderPhrase(state.active);
+      if (state.active.typed >= state.active.text.length) {
+        completePhrase(state.active);
+      }
+    } else {
+      state.active.el.classList.add('shake');
+      setTimeout(() => state.active && state.active.el.classList.remove('shake'), 200);
+      state.streak = 0;
+      updateHUD();
+    }
+  } else {
+    // Find lowest phrase whose first char matches
+    let candidate = null;
+    let maxY = -Infinity;
+    for (const p of state.phrases) {
+      if (p.text[0] === key && p.y > maxY) {
+        candidate = p;
+        maxY = p.y;
+      }
+    }
+    if (candidate) {
+      state.active = candidate;
+      candidate.typed = 1;
+      state.keysCorrect++;
+      candidate.el.classList.add('active');
+      renderPhrase(candidate);
+      if (candidate.typed >= candidate.text.length) {
+        completePhrase(candidate);
+      }
+    } else {
+      state.streak = 0;
+      updateHUD();
+    }
+  }
+});
+
+function flashScreen(good) {
+  const flash = document.createElement('div');
+  flash.style.cssText = `position:absolute;inset:0;background:${good?'rgba(63,185,80,0.2)':'rgba(248,81,73,0.25)'};pointer-events:none;z-index:6;animation:fadeOut .4s forwards;`;
+  document.getElementById('app').appendChild(flash);
+  setTimeout(() => flash.remove(), 400);
+}
+const styleSheet = document.createElement('style');
+styleSheet.textContent = '@keyframes fadeOut{to{opacity:0;}}';
+document.head.appendChild(styleSheet);
+
+function gameOver() {
+  state.running = false;
+  state.phrases.forEach(p => p.el.remove());
+  state.phrases = [];
+  hud.style.display = 'none';
+  inputbar.style.display = 'none';
+
+  document.getElementById('final-score').textContent = state.score;
+  const bestMult = Math.min(5, 1 + Math.floor(state.bestStreak / 3));
+  document.getElementById('best-streak').textContent = '×' + bestMult;
+  const acc = state.keysTotal > 0 ? Math.round(100 * state.keysCorrect / state.keysTotal) : 100;
+  document.getElementById('accuracy').textContent = acc + '%';
+
+  const isNew = saveHighscore(state.score);
+  document.getElementById('hs-new').style.display = isNew ? 'block' : 'none';
+
+  gameoverScreen.style.display = 'flex';
+}
+</script>
+</body>
+</html>
