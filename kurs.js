@@ -256,7 +256,7 @@ globalThis.Kurs = (() => {
   function schwierigeTasten(stand, max = 4) {
     return Object.entries(stand.tasten)
       .map(([taste, { n, f }]) => ({ taste, n, f, quote: f / n }))
-      .filter((t) => t.n >= 8 && t.f >= 1.5 && t.quote >= 0.05)
+      .filter((t) => t.n >= 4 && t.f >= 1.5 && t.quote >= 0.05)
       .sort((a, b) => b.quote - a.quote)
       .slice(0, max);
   }

@@ -99,6 +99,12 @@ test('Schwierige Tasten: häufige Fehler zuerst, Übung daraus, Verblassen bei B
   assert.deepEqual(K.schwierigeTasten(stand), []);
 });
 
+test('Auch seltene Zeichen gelten nach wenigen Fehlgriffen als schwierig', () => {
+  const stand = K.leererStand();
+  K.verbuche(stand, { lektion: 'x-zeichen', schritt: 'ueben', ergebnis: spiele('((((', [1, 2]) });
+  assert.deepEqual(K.schwierigeTasten(stand).map((t) => t.taste), ['(']);
+});
+
 test('Gespeicherter Stand übersteht Speichern und kaputte Daten', () => {
   const stand = K.leererStand();
   K.verbuche(stand, { lektion: 'fj', schritt: 'blind', ergebnis: spiele('fjfj'), datum: '2026-12-28' });

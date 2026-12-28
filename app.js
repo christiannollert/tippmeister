@@ -3,10 +3,11 @@
   const SPEICHER = 'tippmeister-kurs';
   const $ = (id) => document.getElementById(id);
 
-  const REIHEN = [[0, '1234567890ß'], [0.5, 'qwertzuiopü'], [0.75, 'asdfghjklöä'], [1.25, 'yxcvbnm,.-'], [2.75, ' ']];
+  const REIHEN = [[0, '1234567890ß'], [0.5, 'qwertzuiopü'], [0.75, 'asdfghjklöä'], [0, 'yxcvbnm,.-'], [2.75, ' ']];
   const ANLEITUNG = {
     kennenlernen: 'Zeigefinger auf F und J: Dort fühlst du kleine Erhebungen. Tippe langsam und führe den Finger danach zurück in die Grundstellung.',
     ueben: 'Jetzt kommen die bekannten Tasten dazu. Schau auf den Text, nicht auf deine Hände. Das Tastaturbild hilft dir.',
+    text: 'Schau auf den Text, nicht auf deine Hände. Lies immer ein Wort voraus und tippe gleichmäßig.',
     blind: `Ohne Tastaturbild. Ab ${K.BESTANDEN_AB * 100} % Genauigkeit ist die Lektion bestanden, das Tempo spielt keine Rolle.`,
     schwach: 'Diese Übung besteht vor allem aus den Tasten, bei denen du zuletzt oft danebengegriffen hast.',
   };
@@ -33,7 +34,14 @@
   }
 
   const gross = (z) => (z === ' ' ? 'Leertaste' : z === 'ß' ? 'ß' : z.toUpperCase());
+  // In Hinweisen und Fehlerlisten muss sich „großes H“ von der Taste H unterscheiden.
+  const SATZZEICHEN = {
+    '.': 'Punkt', ',': 'Komma', '?': 'Fragezeichen', '!': 'Ausrufezeichen', ':': 'Doppelpunkt', ';': 'Semikolon',
+    '-': 'Bindestrich', '(': 'Klammer auf', ')': 'Klammer zu', '"': 'Anführungszeichen',
+  };
+  const zeichenName = (z) => SATZZEICHEN[z] ?? (K.istGross(z) ? `großes ${z}` : gross(z));
   const tastenListe = (tasten) => tasten.map(gross).join(', ');
+  const lektionsName = (l) => l.name ?? tastenListe(l.neu);
 
   function zeige(id) {
     $('uebersicht').hidden = id !== 'uebersicht';
@@ -48,44 +56,59 @@
     const geschafft = K.LEKTIONEN.filter((l) => stand.bestanden[l.id]).length;
     const alles = geschafft === K.LEKTIONEN.length;
 
-    $('u-titel').textContent = alles ? 'Du kennst alle Buchstaben blind'
+    $('u-titel').textContent = alles ? 'Du hast den ganzen Kurs geschafft'
       : geschafft ? `${geschafft} von ${K.LEKTIONEN.length} Lektionen geschafft` : 'Blind tippen lernen, Taste für Taste';
     $('u-text').textContent = alles ? 'Wiederhole einzelne Lektionen, um sicherer zu werden.'
-      : geschafft ? `Als Nächstes: ${tastenListe(K.LEKTIONEN[offen].neu)}`
+      : geschafft ? `Als Nächstes: ${lektionsName(K.LEKTIONEN[offen])}`
         : 'Du beginnst mit F und J, auf denen deine Zeigefinger ruhen. Jede Lektion bringt ein paar Tasten dazu.';
     $('weiter').textContent = alles ? 'Letzte Lektion wiederholen' : geschafft ? 'Weiterlernen' : 'Erste Lektion starten';
     $('weiter').onclick = () => starteLektion(offen);
 
     const schwach = K.schwierigeTasten(stand).filter((t) => t.taste !== ' ');
     $('schwaechen').hidden = !stand.fehlerAn || !schwach.length;
-    $('schwaechen').textContent = `Schwierige Tasten üben: ${tastenListe(schwach.map((t) => t.taste))}`;
+    $('schwaechen').textContent = `Schwierige Tasten üben: ${schwach.map((t) => zeichenName(t.taste)).join(', ')}`;
 
-    $('lektionen').replaceChildren(...K.LEKTIONEN.map((l, i) => {
-      const knopf = el('button');
-      const ergebnis = stand.bestanden[l.id];
-      knopf.type = 'button';
-      knopf.disabled = !K.istFrei(stand, i);
-      knopf.append(el('span', 'leise', i + 1), el('span', 'tasten', l.neu.map(gross).join('')),
-        ergebnis ? el('span', 'geschafft', `✓ ${ergebnis.prozent} %`) : el('span', 'leise', knopf.disabled ? 'Noch gesperrt' : 'Offen'));
-      knopf.onclick = () => starteLektion(i);
-      const li = el('li');
-      li.append(knopf);
-      return li;
+    $('stufen').replaceChildren(...K.STUFEN.map((name, n) => {
+      const lektionen = K.LEKTIONEN.map((l, i) => [l, i]).filter(([l]) => l.stufe === n + 1);
+      const fertig = lektionen.filter(([l]) => stand.bestanden[l.id]).length;
+      const stufe = el('details', 'stufe');
+      stufe.open = !alles && K.LEKTIONEN[offen].stufe === n + 1;
+      const kopf = el('summary');
+      kopf.append(el('h2', '', `Stufe ${n + 1}: ${name}`), el('span', fertig === lektionen.length ? 'geschafft' : 'leise',
+        fertig === lektionen.length ? '✓ geschafft' : `${fertig} von ${lektionen.length}`));
+      const liste = el('ol', 'lektionen');
+      liste.append(...lektionen.map(([l, i]) => lektionsZeile(l, i)));
+      stufe.append(kopf, liste);
+      return stufe;
     }));
 
     const laeufe = stand.laeufe.filter((l) => l.schritt === 'blind').slice(-10).reverse();
     $('verlauf').hidden = !laeufe.length;
     $('verlauf-zeilen').replaceChildren(...laeufe.map((l) => {
       const zeile = el('tr');
-      zeile.append(el('td', '', new Date(l.datum).toLocaleDateString('de-DE')), el('td', '', tastenListe([...l.lektion])),
+      const lektion = K.LEKTIONEN.find((x) => x.id === l.lektion);
+      zeile.append(el('td', '', new Date(l.datum).toLocaleDateString('de-DE')), el('td', '', lektion ? lektionsName(lektion) : l.lektion),
         el('td', 'zahl', `${l.prozent} %`), el('td', 'zahl', l.tempo));
       return zeile;
     }));
     zeige('uebersicht');
   }
 
+  function lektionsZeile(l, i) {
+    const knopf = el('button');
+    const ergebnis = stand.bestanden[l.id];
+    knopf.type = 'button';
+    knopf.disabled = !K.istFrei(stand, i);
+    knopf.append(el('span', 'leise', i + 1), l.name ? el('span', '', l.name) : el('span', 'tasten', l.neu.map(gross).join('')),
+      ergebnis ? el('span', 'geschafft', `✓ ${ergebnis.prozent} %`) : el('span', 'leise', knopf.disabled ? 'Noch gesperrt' : 'Offen'));
+    knopf.onclick = () => starteLektion(i);
+    const li = el('li');
+    li.append(knopf);
+    return li;
+  }
+
   // --- Lektion ---
-  function starteLektion(index, schritt = 'kennenlernen') {
+  function starteLektion(index, schritt = K.schritteVon(K.LEKTIONEN[index])[0].id) {
     aktuell = { index, schritt };
     starteLauf();
     $('l-titel').focus();
@@ -94,14 +117,16 @@
   function starteLauf() {
     const { index, schritt } = aktuell;
     const kurs = schritt !== 'schwach';
+    const lektion = K.LEKTIONEN[index];
     const text = kurs ? K.uebungstext(index, schritt) : K.schwaechentext(stand);
     if (!text) return zeigeUebersicht();
     lauf = K.neuerLauf(text);
 
-    $('l-titel').textContent = kurs ? `Lektion ${index + 1}: ${tastenListe(K.LEKTIONEN[index].neu)}` : 'Schwierige Tasten';
-    $('anleitung').textContent = ANLEITUNG[schritt];
+    $('l-titel').textContent = kurs ? `Lektion ${index + 1}: ${lektionsName(lektion)}` : 'Schwierige Tasten';
+    const erster = kurs && schritt === K.schritteVon(lektion)[0].id;
+    $('anleitung').textContent = (erster && lektion.hinweis) || (lektion?.texte && schritt === 'ueben' ? ANLEITUNG.text : ANLEITUNG[schritt]);
     $('schritte').hidden = !kurs;
-    $('schritte').replaceChildren(...K.SCHRITTE.map((s, i) => {
+    $('schritte').replaceChildren(...(kurs ? K.schritteVon(lektion) : []).map((s, i) => {
       const knopf = el('button', '', `${i + 1}. ${s.name}`);
       knopf.type = 'button';
       if (s.id === schritt) knopf.setAttribute('aria-current', 'step');
@@ -121,10 +146,9 @@
     }));
 
     $('tastatur-bereich').hidden = schritt === 'blind';
-    const bekannt = kurs ? K.bekannteTasten(index) : [...text];
-    document.querySelectorAll('.taste').forEach((t) => {
-      t.classList.toggle('unbekannt', t.dataset.taste !== ' ' && !bekannt.includes(t.dataset.taste));
-    });
+    const bekannt = new Set([...(kurs ? K.bekannteTasten(index) : []), ...text].map(K.grundtaste));
+    for (const z of text) if (K.umschalt(z)) bekannt.add(`umschalt-${K.umschalt(z)}`);
+    document.querySelectorAll('.taste').forEach((t) => t.classList.toggle('unbekannt', !bekannt.has(t.dataset.taste)));
     $('uebung').hidden = false;
     $('ergebnis').hidden = true;
     zeige('lektion');
@@ -136,14 +160,16 @@
 
   function fingerHinweis() {
     const z = lauf.text[lauf.pos];
-    return `${gross(z)}: ${K.finger(z).name}`;
+    const seite = K.umschalt(z);
+    return `${zeichenName(z)}: ${K.finger(z).name}${seite ? `, dazu Umschalttaste ${seite}` : ''}`;
   }
 
   function zeigeStelle() {
     zeichen[lauf.pos - 1]?.classList.replace('jetzt', 'fertig');
     zeichen[lauf.pos].classList.add('jetzt');
-    document.querySelector('.taste.ziel')?.classList.remove('ziel');
-    document.querySelector(`.taste[data-taste="${lauf.text[lauf.pos]}"]`).classList.add('ziel');
+    const z = lauf.text[lauf.pos];
+    const ziele = [K.grundtaste(z), `umschalt-${K.umschalt(z)}`];
+    document.querySelectorAll('.taste').forEach((t) => t.classList.toggle('ziel', ziele.includes(t.dataset.taste)));
   }
 
   document.addEventListener('keydown', (e) => {
@@ -175,7 +201,7 @@
     sichere();
 
     const naechster = K.SCHRITTE[K.SCHRITTE.findIndex((s) => s.id === schritt) + 1];
-    const letzte = index === K.LEKTIONEN.length - 1;
+    const folgende = K.LEKTIONEN[index + 1];
     let titel = 'Übung geschafft', text = '', knopf, aktion;
     if (schritt === 'schwach') {
       [knopf, aktion] = ['Zur Übersicht', zeigeUebersicht];
@@ -184,8 +210,10 @@
       [knopf, aktion] = [`Weiter: ${naechster.name}`, () => starteLektion(index, naechster.id)];
     } else if (e.bestanden) {
       titel = 'Lektion bestanden';
-      text = letzte ? 'Damit kennst du alle Buchstaben blind.' : `Als Nächstes kommen ${tastenListe(K.LEKTIONEN[index + 1].neu)}.`;
-      [knopf, aktion] = letzte ? ['Zur Übersicht', zeigeUebersicht] : ['Nächste Lektion', () => starteLektion(index + 1)];
+      const neueStufe = folgende && folgende.stufe !== K.LEKTIONEN[index].stufe;
+      text = !folgende ? 'Das war die letzte Lektion des Kurses.'
+        : neueStufe ? `Weiter geht es mit Stufe ${folgende.stufe}: ${K.STUFEN[folgende.stufe - 1]}.` : `Als Nächstes: ${lektionsName(folgende)}`;
+      [knopf, aktion] = !folgende ? ['Zur Übersicht', zeigeUebersicht] : ['Nächste Lektion', () => starteLektion(index + 1)];
     } else {
       titel = 'Noch nicht bestanden';
       text = `Du brauchst ${K.BESTANDEN_AB * 100} % Genauigkeit. Tippe beim nächsten Mal etwas langsamer.`;
@@ -208,11 +236,17 @@
   function zeigeFehlerliste(e) {
     const patzer = Object.entries(e.tasten).filter(([, t]) => t.f).sort((a, b) => b[1].f - a[1].f);
     $('e-fehler').textContent = patzer.length
-      ? `Danebengegriffen bei: ${patzer.map(([z, t]) => `${gross(z)} (${t.f}×)`).join(', ')}` : 'Kein einziger Fehlgriff.';
+      ? `Danebengegriffen bei: ${patzer.map(([z, t]) => `${zeichenName(z)} (${t.f}×)`).join(', ')}` : 'Kein einziger Fehlgriff.';
     $('e-fehler').hidden = !stand.fehlerAn;
   }
 
   // --- Einrichtung ---
+  function umschalttaste(seite) {
+    const t = el('div', `taste f-kleiner umschalt-${seite}`, '⇧');
+    t.dataset.taste = `umschalt-${seite}`;
+    return t;
+  }
+
   $('tastatur').replaceChildren(...REIHEN.map(([versatz, tasten]) => {
     const reihe = el('div', 'reihe');
     reihe.style.setProperty('--versatz', versatz);
@@ -222,6 +256,10 @@
       t.classList.toggle('leer', z === ' ');
       t.classList.toggle('marke', z === 'f' || z === 'j');
       reihe.append(t);
+    }
+    if (tasten.startsWith('y')) {
+      reihe.prepend(umschalttaste('links'));
+      reihe.append(umschalttaste('rechts'));
     }
     return reihe;
   }));
