@@ -4,14 +4,15 @@ globalThis.Kurs = (() => {
   const BESTANDEN_AB = 0.95;
   const MAX_LAEUFE = 200;
 
-  // Die id bleibt fest, weil der gespeicherte Fortschritt daran hängt.
-  const LEKTIONEN = ['fj', 'dk', 'sl', 'aö', 'gh', 'ei', 'ru', 'nm', 'tz', 'cb', 'wo', 'vp', 'qxy', 'äüß']
-    .map((id) => ({ id, neu: [...id] }));
+  const T = globalThis.KursTexte;
 
+  const STUFEN = ['Tasten', 'Wörter', 'Einfache Sätze', 'Schwierige Sätze'];
+
+  // gruppen/anteilNeu gelten für Tastenlektionen, zeichen (Mindestlänge) für Textlektionen.
   const SCHRITTE = [
-    { id: 'kennenlernen', name: 'Kennenlernen', gruppen: 14, anteilNeu: 1, tastatur: true },
-    { id: 'ueben', name: 'Üben', gruppen: 18, anteilNeu: 0.6, tastatur: true },
-    { id: 'blind', name: 'Blind tippen', gruppen: 24, anteilNeu: 0.45, tastatur: false },
+    { id: 'kennenlernen', name: 'Kennenlernen', gruppen: 14, anteilNeu: 1 },
+    { id: 'ueben', name: 'Üben', gruppen: 18, anteilNeu: 0.6, zeichen: 90 },
+    { id: 'blind', name: 'Blind tippen', gruppen: 24, anteilNeu: 0.45, zeichen: 150 },
   ];
 
   // Nur Wörter, die man wirklich kleinschreibt: Großbuchstaben kommen erst in Stufe 2.
@@ -27,6 +28,9 @@ globalThis.Kurs = (() => {
     über für groß süß müde grün früh heiß weiß außen spät ähnlich ärgern größer schließen zählen wäre hätte fünf kühl schräg draußen dreißig
     böse schön hören können möglich öffnen lösen plötzlich`.split(/\s+/);
 
+  // Zeichen, für die man die Umschalttaste braucht, mit ihrer Grundtaste (deutsche Belegung).
+  const UMGESCHALTET = { '!': '1', '"': '2', '(': '8', ')': '9', '?': 'ß', ':': '.', ';': ',' };
+
   const FINGER = [
     ['kleiner', 'links', '1qay'], ['ring', 'links', '2wsx'], ['mittel', 'links', '3edc'], ['zeige', 'links', '45rtfgvb'],
     ['zeige', 'rechts', '67zuhjnm'], ['mittel', 'rechts', '8ik,'], ['ring', 'rechts', '9ol.'], ['kleiner', 'rechts', '0ßpüöä-'],
@@ -34,14 +38,60 @@ globalThis.Kurs = (() => {
   ];
   const FINGERNAME = { kleiner: 'kleiner Finger', ring: 'Ringfinger', mittel: 'Mittelfinger', zeige: 'Zeigefinger' };
 
-  function finger(taste) {
+  const istGross = (z) => z !== z.toLowerCase();
+  const grundtaste = (z) => UMGESCHALTET[z] ?? z.toLowerCase();
+
+  // Umschalten übernimmt immer die Hand, die das Zeichen nicht tippt.
+  function umschalt(z) {
+    if (!istGross(z) && !UMGESCHALTET[z]) return null;
+    return finger(z).hand === 'links' ? 'rechts' : 'links';
+  }
+
+  function finger(z) {
+    const taste = grundtaste(z);
     const [art, hand] = FINGER.find(([, , tasten]) => tasten.includes(taste));
     const name = art === 'daumen' ? 'Daumen'
       : `${hand === 'links' ? 'linker' : 'rechter'} ${FINGERNAME[art]}`;
     return { art, hand, name };
   }
 
-  const bekannteTasten = (index) => LEKTIONEN.slice(0, index + 1).flatMap((l) => l.neu);
+  // Die ids bleiben fest, weil der gespeicherte Fortschritt daran hängt.
+  const LEKTIONEN = [
+    ...['fj', 'dk', 'sl', 'aö', 'gh', 'ei', 'ru', 'nm', 'tz', 'cb', 'wo', 'vp', 'qxy', 'äüß']
+      .map((id) => ({ id, stufe: 1, neu: [...id] })),
+
+    { id: 'w-kurz', stufe: 2, name: 'Kurze Wörter', texte: WOERTER.filter((w) => w.length <= 4) },
+    { id: 'w-lang', stufe: 2, name: 'Längere Wörter', texte: WOERTER.filter((w) => w.length >= 5) },
+    { id: 'w-umschalt-rechts', stufe: 2, name: 'Großbuchstaben der linken Hand', texte: T.nomen.filter((w) => umschalt(w[0]) === 'rechts'),
+      hinweis: 'Tippt die linke Hand den Großbuchstaben, hält der rechte kleine Finger die Umschalttaste. Erst halten, dann tippen, dann loslassen.' },
+    { id: 'w-umschalt-links', stufe: 2, name: 'Großbuchstaben der rechten Hand', texte: T.nomen.filter((w) => umschalt(w[0]) === 'links'),
+      hinweis: 'Jetzt umgekehrt: Die rechte Hand tippt den Großbuchstaben, der linke kleine Finger hält die Umschalttaste.' },
+    { id: 'w-nomen', stufe: 2, name: 'Hauptwörter gemischt', texte: T.nomen },
+    { id: 'w-gruppen', stufe: 2, name: 'Wortgruppen', texte: T.wortgruppen },
+
+    { id: 's-punkt', stufe: 3, name: 'Kurze Sätze mit Punkt', texte: T.punkt,
+      hinweis: 'Den Punkt tippt der rechte Ringfinger, eine Reihe unter dem L.' },
+    { id: 's-komma', stufe: 3, name: 'Sätze mit Komma', texte: T.komma,
+      hinweis: 'Das Komma tippt der rechte Mittelfinger, eine Reihe unter dem K.' },
+    { id: 's-alltag', stufe: 3, name: 'Sätze aus dem Alltag', texte: T.alltag },
+
+    { id: 'x-umlaute', stufe: 4, name: 'Viele Umlaute und ß', texte: T.umlaute },
+    { id: 'x-fragen', stufe: 4, name: 'Fragen und Ausrufe', texte: T.fragen,
+      hinweis: 'Fragezeichen: Umschalttaste links und ß. Ausrufezeichen: Umschalttaste rechts und 1.' },
+    { id: '12345', stufe: 4, name: 'Ziffern 1 bis 5', neu: [...'12345'],
+      hinweis: 'Die linke Hand greift zwei Reihen nach oben. Kehre nach jeder Ziffer in die Grundstellung zurück.' },
+    { id: '67890', stufe: 4, name: 'Ziffern 6 bis 0', neu: [...'67890'],
+      hinweis: 'Jetzt greift die rechte Hand nach oben. Kehre nach jeder Ziffer in die Grundstellung zurück.' },
+    { id: 'x-zahlen', stufe: 4, name: 'Sätze mit Zahlen', texte: T.zahlen },
+    { id: 'x-zeichen', stufe: 4, name: 'Satzzeichen', texte: T.zeichen,
+      hinweis: 'Neu sind Doppelpunkt, Semikolon, Bindestrich, Klammern und Anführungszeichen. Das Tastaturbild zeigt dir die Griffe.' },
+    { id: 'x-lang', stufe: 4, name: 'Lange Sätze', texte: T.lang },
+  ];
+
+  const schritteVon = (lektion) => (lektion.neu ? SCHRITTE : SCHRITTE.slice(1));
+
+  // Alle bis zu dieser Lektion gelernten Buchstaben.
+  const bekannteTasten = (index) => LEKTIONEN.slice(0, index + 1).filter((l) => l.stufe === 1).flatMap((l) => l.neu);
 
   const tippbar = (wort, tasten) => [...wort].every((z) => tasten.includes(z));
 
@@ -76,22 +126,45 @@ globalThis.Kurs = (() => {
     return gruppen.join(' ');
   }
 
+  // Zufällige Auswahl ohne Wiederholung, bis die Mindestlänge erreicht ist.
+  function zusammenstellung(texte, zeichen, rng) {
+    const rest = [...texte];
+    const auswahl = [];
+    while (rest.length && auswahl.join(' ').length < zeichen) {
+      auswahl.push(rest.splice(Math.floor(rng() * rest.length), 1)[0]);
+    }
+    return auswahl.join(' ');
+  }
+
   function uebungstext(index, schrittId, rng = Math.random) {
-    const { neu } = LEKTIONEN[index];
+    const { neu, texte, stufe } = LEKTIONEN[index];
     const schritt = SCHRITTE.find((s) => s.id === schrittId);
+    if (texte) return zusammenstellung(texte, schritt.zeichen, rng);
     if (schrittId === 'kennenlernen') {
       const einzeln = [...neu, ...neu].map((z) => z.repeat(3));
       const rest = Array.from({ length: schritt.gruppen - einzeln.length }, () => gruppe(neu, neu, 1, 3, rng));
       return [...einzeln, ...rest].join(' ');
     }
-    return mische(neu, bekannteTasten(index), schritt.anteilNeu, schritt.gruppen, rng);
+    return mische(neu, stufe === 1 ? bekannteTasten(index) : neu, schritt.anteilNeu, schritt.gruppen, rng);
   }
 
   function schwaechentext(stand, rng = Math.random) {
     const schwach = schwierigeTasten(stand).map((t) => t.taste).filter((t) => t !== ' ');
     if (!schwach.length) return null;
     const bekannt = [...new Set([...bekannteTasten(ersteOffene(stand)), ...schwach])];
-    return mische(schwach, bekannt, 0.6, 20, rng);
+    const einfach = schwach.filter((z) => umschalt(z) === null && /[\p{L}\d]/u.test(z));
+    const besonders = schwach.filter((z) => !einfach.includes(z));
+    const gruppen = einfach.length ? mische(einfach, bekannt.filter((z) => !besonders.includes(z)), 0.6, 20, rng).split(' ') : [];
+    if (!besonders.length) return gruppen.join(' ');
+    // Großbuchstaben und Satzzeichen stehen an ihrem natürlichen Platz am Wort.
+    const wort = () => waehle(WOERTER, rng);
+    const mitZeichen = Array.from({ length: gruppen.length ? 10 : 16 }, (_, i) => {
+      const z = besonders[i % besonders.length];
+      if (istGross(z)) return waehle(T.nomen.filter((w) => w[0] === z), rng) ?? z + wort();
+      if (z === '(' || z === '"') return z + wort() + (z === '(' ? ')' : '"');
+      return z === '-' ? `${wort()}-${wort()}` : wort() + z;
+    });
+    return [...gruppen.slice(0, 10), ...mitZeichen].join(' ');
   }
 
   // --- Ein Durchlauf ---
@@ -189,7 +262,7 @@ globalThis.Kurs = (() => {
   }
 
   return {
-    BESTANDEN_AB, LEKTIONEN, SCHRITTE, WOERTER, finger, bekannteTasten, tippbar, uebungstext, schwaechentext,
+    BESTANDEN_AB, STUFEN, LEKTIONEN, SCHRITTE, WOERTER, schritteVon, finger, grundtaste, umschalt, istGross, bekannteTasten, tippbar, uebungstext, schwaechentext,
     neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche, istFrei, ersteOffene, schwierigeTasten,
   };
 })();

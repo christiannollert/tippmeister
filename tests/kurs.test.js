@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../texte.js';
 import '../kurs.js';
 
 const K = globalThis.Kurs;
@@ -21,7 +22,7 @@ function spiele(text, falschBei = [], dauer = 60000) {
 }
 
 test('Kurs deckt jede Buchstabentaste genau einmal ab', () => {
-  const tasten = K.LEKTIONEN.flatMap((l) => l.neu);
+  const tasten = K.LEKTIONEN.filter((l) => l.stufe === 1).flatMap((l) => l.neu);
   assert.deepEqual([...tasten].sort(), [...'abcdefghijklmnopqrstuvwxyzäöüß'].sort());
 });
 
@@ -41,7 +42,8 @@ test('Finger stimmen mit dem Zehnfingersystem überein', () => {
 
 test('Übungen enthalten nur gelernte Tasten und jede neue oft genug', () => {
   K.LEKTIONEN.forEach((l, i) => {
-    const erlaubt = [...K.bekannteTasten(i), ' '];
+    if (!l.neu) return;
+    const erlaubt = [...(l.stufe === 1 ? K.bekannteTasten(i) : l.neu), ' '];
     for (const s of K.SCHRITTE) for (let seed = 1; seed <= 30; seed++) {
       const text = K.uebungstext(i, s.id, zufall(seed));
       assert.ok(K.tippbar(text, erlaubt), `${l.id}/${s.id}: ${text}`);
@@ -104,5 +106,65 @@ test('Gespeicherter Stand übersteht Speichern und kaputte Daten', () => {
   assert.deepEqual(K.ladeStand(JSON.stringify(stand)), stand);
   for (const kaputt of [null, '', '{', '[]', 'null', '{"v":1,"tasten":[],"laeufe":{}}']) {
     assert.deepEqual(K.ladeStand(kaputt), K.leererStand());
+  }
+});
+
+const T = globalThis.KursTexte;
+
+test('Umschalttaste liegt immer auf der Gegenhand', () => {
+  assert.deepEqual(['a', 'ß', '7', '-', ' ', '.'].map(K.umschalt), [null, null, null, null, null, null]);
+  assert.deepEqual(['W', 'T', 'B', '!', '"'].map(K.umschalt), Array(5).fill('rechts'));
+  assert.deepEqual(['H', 'Z', 'Ä', '?', '(', ')', ':', ';'].map(K.umschalt), Array(8).fill('links'));
+  assert.deepEqual(['H', '?', ':', 'Ü'].map(K.grundtaste), ['h', 'ß', '.', 'ü']);
+});
+
+test('Lektionen: eindeutige ids, Stufen aufsteigend, Texte ohne Doppelte und tippbar', () => {
+  const ids = K.LEKTIONEN.map((l) => l.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const stufen = K.LEKTIONEN.map((l) => l.stufe);
+  assert.deepEqual(stufen, [...stufen].sort());
+  assert.equal(new Set(stufen).size, K.STUFEN.length);
+  for (const l of K.LEKTIONEN.filter((l) => l.texte)) {
+    assert.equal(new Set(l.texte).size, l.texte.length, l.id);
+    for (const t of l.texte) {
+      assert.match(t, /^\S+( \S+)*$/);
+      for (const z of t) assert.ok(K.finger(z), t + ': ' + z);
+    }
+  }
+});
+
+test('Texte passen zu ihrer Lektion', () => {
+  for (const w of T.nomen) assert.match(w, /^[A-ZÄÖÜ][a-zäöüß]+$/);
+  for (const w of T.wortgruppen) assert.match(w, /^[A-Za-zÄÖÜäöüß ]+$/);
+  for (const s of T.punkt) assert.match(s, /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß ]+\.$/);
+  for (const s of [...T.komma, ...T.alltag, ...T.umlaute]) assert.match(s, /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß ,]+\.$/);
+  for (const s of T.komma) assert.ok(s.includes(','), s);
+  for (const s of T.umlaute) assert.ok(s.match(/[äöüßÄÖÜ]/g)?.length >= 3, s);
+  for (const s of T.fragen) assert.match(s, /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß ,]+[?!]$/);
+  for (const s of T.zahlen) assert.match(s, /\d/);
+  for (const s of T.zeichen) assert.match(s, /[:;()"-]/);
+  for (const s of T.lang) assert.ok(s.length >= 100, s);
+});
+
+test('Textübungen erreichen die Mindestlänge ohne Wiederholung', () => {
+  K.LEKTIONEN.forEach((l, i) => {
+    if (!l.texte) return;
+    assert.deepEqual(K.schritteVon(l).map((s) => s.id), ['ueben', 'blind']);
+    for (const s of K.schritteVon(l)) for (let seed = 1; seed <= 20; seed++) {
+      const text = K.uebungstext(i, s.id, zufall(seed));
+      assert.ok(text.length >= s.zeichen && text.length < s.zeichen + 140, `${l.id}: ${text.length}`);
+    }
+  });
+});
+
+test('Schwächenübung setzt Großbuchstaben und Satzzeichen ans Wort', () => {
+  for (const schwach of [['H'], ['X'], ['?'], ['('], ['-'], ['7'], ['e', 'H', '"']]) {
+    const stand = K.leererStand();
+    for (const l of K.LEKTIONEN.slice(0, 20)) stand.bestanden[l.id] = { prozent: 100, tempo: 100 };
+    for (const z of schwach) stand.tasten[z] = { n: 20, f: 10 };
+    const text = K.schwaechentext(stand, zufall(3));
+    for (const z of schwach) assert.ok(text.split(z).length - 1 >= 3, `${z}: ${text}`);
+    for (const z of text) assert.ok(K.finger(z));
+    assert.doesNotMatch(text, /undefined| {2}/);
   }
 });
