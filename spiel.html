@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tippmeister</title>
+<title>Tippmeister: Spiel</title>
 <style>
   :root {
     --bg: #0d1117;
@@ -75,7 +75,8 @@
     transition: transform .08s, border-color .15s, background .15s;
     width: 100%;
   }
-  .diff-btn:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .diff-btn:disabled { cursor: not-allowed; opacity: .55; }
+  .diff-btn:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); }
   .diff-btn .sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
   .highscore-box {
     background: var(--panel);
@@ -248,22 +249,21 @@
   <div id="playfield"></div>
 
   <div id="inputbar" style="display:none">
-    <span id="inputhint"><strong>Tipp mit der Tastatur</strong> — der erste passende Buchstabe wählt einen Satz aus.</span>
-    <span id="wpm">0 WPM</span>
+    <span id="inputhint"><strong>Tipp mit der Tastatur</strong> — das erste passende Zeichen wählt einen Text aus.</span>
+    <span id="wpm">0 Anschläge/min</span>
   </div>
 
   <div id="focus-warning">⌨️ Klicke ins Spielfeld, damit die Tastatur funktioniert</div>
 
   <div id="start" class="overlay">
     <h1>TIPPMEISTER</h1>
-    <p><strong style="color:var(--accent)">Tipp einfach mit der Tastatur drauflos</strong> — kein Eingabefeld zum Klicken. Sätze fallen von oben, tippe sie ab, bevor sie unten ankommen. Drei Leben, Combo bis ×5.</p>
+    <p><strong style="color:var(--accent)">Tippe ab, was von oben fällt</strong>, bevor es unten ankommt. Es kommt nur vor, was du im Kurs schon gelernt hast. Drei Leben, Combo bis ×5.</p>
     <div class="difficulty">
-      <button class="diff-btn" data-diff="leicht">Einfach<span class="sub">Kurze Wörter</span></button>
-      <button class="diff-btn" data-diff="normal">Normal<span class="sub">Phrasen</span></button>
-      <button class="diff-btn" data-diff="schwer">Schwer<span class="sub">Ganze Sätze</span></button>
+      <button class="diff-btn" data-diff="tasten">Buchstaben<span class="sub"></span></button>
+      <button class="diff-btn" data-diff="woerter">Wörter<span class="sub"></span></button>
+      <button class="diff-btn" data-diff="saetze">Sätze<span class="sub"></span></button>
     </div>
-    <div class="highscore-box">Highscore: <strong id="hs-display">0</strong></div>
-    <p style="margin:24px 0 0"><a href="index.html" style="color:var(--accent)">Zurück zum Kurs</a></p>
+    <p style="margin:0"><a href="index.html" style="color:var(--accent)">Zurück zum Kurs</a></p>
   </div>
 
   <div id="gameover" class="overlay" style="display:none">
@@ -276,40 +276,26 @@
 
 </div>
 
+<script src="texte.js"></script>
+<script src="kurs.js"></script>
 <script>
-const PHRASES = {
-  leicht: ['Haus', 'Auto', 'Buch', 'Tisch', 'Wasser', 'Brot', 'Hund', 'Katze',
-           'Sonne', 'Mond', 'Stern', 'Baum', 'Blume', 'Vogel', 'Fisch', 'Apfel',
-           'Berg', 'Meer', 'Wolke', 'Wind', 'Tag', 'Nacht', 'Regen', 'Schnee',
-           'Stadt', 'Land', 'Fluss', 'Wald', 'Garten', 'Schule', 'Lied', 'Tanz'],
-  normal: ['Guten Morgen', 'Wie geht es dir', 'Vielen Dank', 'Bis bald',
-           'Schöner Tag', 'Gute Nacht', 'Auf Wiedersehen', 'Bitte schön',
-           'Kein Problem', 'Sehr gerne', 'Alles klar', 'Bis später',
-           'Viel Spaß', 'Mach es gut', 'Frohes Fest', 'Pass auf dich auf',
-           'Wir sehen uns', 'Schöne Grüße', 'Es ist mir egal', 'Das ist toll',
-           'Endlich Wochenende', 'Heute regnet es', 'Bis morgen früh'],
-  schwer: ['Der schnelle Fuchs springt über den faulen Hund.',
-           'Heute scheint die Sonne besonders hell am Himmel.',
-           'Ich gehe heute Abend mit Freunden ins Kino.',
-           'Können wir uns morgen Nachmittag im Café treffen?',
-           'Der Kaffee ist heute besonders heiß und stark.',
-           'Sie spielt jeden Abend stundenlang Klavier im Wohnzimmer.',
-           'Am Wochenende fahren wir gemeinsam ans Meer.',
-           'Das Buch lese ich schon seit über zwei Wochen.',
-           'Im Garten blühen die ersten Tulpen wunderschön.',
-           'Berlin ist eine besonders spannende Stadt zum Leben.',
-           'Mein Hund liebt es, im Park herumzutollen.',
-           'Die Bibliothek schließt heute schon um fünf Uhr.']
-};
+const K = globalThis.Kurs;
 
-const CONFIG = {
-  leicht: { fallSpeed: 18, spawnInterval: 2800, maxOnScreen: 2, pointsPerChar: 8 },
-  normal: { fallSpeed: 24, spawnInterval: 2400, maxOnScreen: 3, pointsPerChar: 10 },
-  schwer: { fallSpeed: 32, spawnInterval: 2200, maxOnScreen: 4, pointsPerChar: 14 }
+const MODI = {
+  tasten:  { fallSpeed: 22, spawnInterval: 1800, maxOnScreen: 3, pointsPerChar: 10 },
+  woerter: { fallSpeed: 18, spawnInterval: 2800, maxOnScreen: 2, pointsPerChar: 10 },
+  saetze:  { fallSpeed: 14, spawnInterval: 6000, maxOnScreen: 2, pointsPerChar: 10 }
 };
+const MIN_WOERTER = 10;
+
+let vorrat = null;
+
+// Beginnt gemächlich und wird mit jedem geschafften Text 3 % schneller, höchstens 2,5-mal so schnell.
+const tempo = () => Math.min(2.5, 1 + state.done * 0.03);
 
 const state = {
-  difficulty: 'normal',
+  difficulty: 'tasten',
+  done: 0,
   phrases: [],
   active: null,
   score: 0,
@@ -331,18 +317,38 @@ const gameoverScreen = document.getElementById('gameover');
 const hud = document.getElementById('hud');
 const inputbar = document.getElementById('inputbar');
 
-function loadHighscore() {
-  return parseInt(localStorage.getItem('tippmeister-hs') || '0', 10);
+// Gesperrter Speicher darf das Spiel nicht verhindern.
+function readStore(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+const hsKey = (diff) => 'tippmeister-hs-' + diff;
+function loadHighscore(diff) {
+  return parseInt(readStore(hsKey(diff)) || '0', 10);
 }
 function saveHighscore(score) {
-  const current = loadHighscore();
-  if (score > current) {
-    localStorage.setItem('tippmeister-hs', String(score));
+  if (score > loadHighscore(state.difficulty)) {
+    try { localStorage.setItem(hsKey(state.difficulty), String(score)); } catch { /* gilt dann nur für diese Runde */ }
     return true;
   }
   return false;
 }
-document.getElementById('hs-display').textContent = loadHighscore();
+
+function showStart() {
+  vorrat = K.spielvorrat(K.ladeStand(readStore('tippmeister-kurs')));
+  const grund = {
+    tasten: null,
+    woerter: vorrat.woerter.length < MIN_WOERTER ? 'Ab bestandener Lektion 5 im Kurs' : null,
+    saetze: vorrat.saetze.length ? null : 'Ab bestandener Lektion 21 im Kurs'
+  };
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    const diff = btn.dataset.diff;
+    btn.disabled = grund[diff] !== null;
+    btn.querySelector('.sub').textContent = grund[diff] ?? `Highscore: ${loadHighscore(diff)}`;
+  });
+  gameoverScreen.style.display = 'none';
+  startScreen.style.display = 'flex';
+}
+showStart();
 
 // Focus tracking — show warning if iframe loses focus mid-game
 const focusWarning = document.getElementById('focus-warning');
@@ -361,17 +367,14 @@ focusWarning.addEventListener('click', () => {
 document.querySelectorAll('.diff-btn').forEach(btn => {
   btn.addEventListener('click', () => start(btn.dataset.diff));
 });
-document.getElementById('play-again').addEventListener('click', () => {
-  gameoverScreen.style.display = 'none';
-  startScreen.style.display = 'flex';
-  document.getElementById('hs-display').textContent = loadHighscore();
-});
+document.getElementById('play-again').addEventListener('click', showStart);
 
 function start(diff) {
   state.difficulty = diff;
   state.phrases.forEach(p => p.el.remove());
   state.phrases = [];
   state.active = null;
+  state.done = 0;
   state.score = 0;
   state.streak = 0;
   state.bestStreak = 0;
@@ -403,10 +406,9 @@ function start(diff) {
 }
 
 function spawnPhrase() {
-  const cfg = CONFIG[state.difficulty];
+  const cfg = MODI[state.difficulty];
   if (state.phrases.length >= cfg.maxOnScreen) return;
-  const pool = PHRASES[state.difficulty];
-  const text = pool[Math.floor(Math.random() * pool.length)];
+  const text = K.spieltext(vorrat, state.difficulty, state.phrases.map(p => p.text[0]));
 
   const el = document.createElement('div');
   el.className = 'phrase';
@@ -422,7 +424,8 @@ function spawnPhrase() {
 
   state.phrases.push({
     el, text, typed: 0, y: -40,
-    speed: cfg.fallSpeed * (0.85 + Math.random() * 0.3)
+    // Breite Sätze würden sich bei unterschiedlichem Tempo einholen und überdecken.
+    speed: cfg.fallSpeed * (state.difficulty === 'saetze' ? 1 : 0.85 + Math.random() * 0.3)
   });
 }
 
@@ -438,16 +441,17 @@ function tick(now) {
   const pfHeight = playfield.offsetHeight;
   for (let i = state.phrases.length - 1; i >= 0; i--) {
     const p = state.phrases[i];
-    p.y += p.speed * dt;
+    p.y += p.speed * tempo() * dt;
     p.el.style.top = p.y + 'px';
     if (p.y > pfHeight * 0.7) p.el.classList.add('danger');
     if (p.y + p.el.offsetHeight > pfHeight) {
       loseLife(p);
+      if (!state.running) return;
     }
   }
 
-  const cfg = CONFIG[state.difficulty];
-  if (now - state.lastSpawn > cfg.spawnInterval && state.phrases.length < cfg.maxOnScreen) {
+  const cfg = MODI[state.difficulty];
+  if (now - state.lastSpawn > cfg.spawnInterval / tempo() && state.phrases.length < cfg.maxOnScreen) {
     spawnPhrase();
     state.lastSpawn = now;
   }
@@ -459,8 +463,7 @@ function tick(now) {
 function updateWPM(now) {
   const minutes = (now - state.startTime) / 60000;
   if (minutes > 0.05) {
-    const wpm = Math.round((state.keysCorrect / 5) / minutes);
-    document.getElementById('wpm').textContent = wpm + ' WPM';
+    document.getElementById('wpm').textContent = Math.round(state.keysCorrect / minutes) + ' Anschläge/min';
   }
 }
 
@@ -481,11 +484,12 @@ function removePhrase(phrase) {
 }
 
 function completePhrase(phrase) {
-  const cfg = CONFIG[state.difficulty];
+  const cfg = MODI[state.difficulty];
   const mult = Math.min(5, 1 + Math.floor(state.streak / 3));
   const gained = phrase.text.replace(/\s/g, '').length * cfg.pointsPerChar * mult;
   state.score += gained;
   state.streak++;
+  state.done++;
   if (state.streak > state.bestStreak) state.bestStreak = state.streak;
 
   const rect = phrase.el.getBoundingClientRect();

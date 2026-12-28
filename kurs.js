@@ -167,6 +167,74 @@ globalThis.Kurs = (() => {
     return [...gruppen.slice(0, 10), ...mitZeichen].join(' ');
   }
 
+  // --- Einstufung ---
+  // Jede bestandene Runde überspringt alle Lektionen bis einschließlich `bis` (Index).
+  const letzterIndex = (id) => LEKTIONEN.findIndex((l) => l.id === id);
+  const EINSTUFUNG = [
+    { name: 'Grundreihe', bis: letzterIndex('gh') },
+    { name: 'Alle Buchstaben', bis: letzterIndex('äüß') },
+    { name: 'Wörter', bis: letzterIndex('w-gruppen') },
+    { name: 'Einfache Sätze', bis: letzterIndex('s-alltag') },
+  ];
+
+  // Zufällige Wörter, die zusammen jede der Tasten enthalten.
+  function deckendeWoerter(tasten, rng) {
+    const auswahl = [];
+    for (const z of [...tasten].sort(() => rng() - 0.5)) {
+      if (!auswahl.some((w) => w.includes(z))) auswahl.push(waehle(WOERTER.filter((w) => w.includes(z)), rng));
+    }
+    return auswahl;
+  }
+
+  function einstufungstext(runde, rng = Math.random) {
+    const ziehe = (texte, n) => {
+      const rest = [...texte];
+      return Array.from({ length: n }, () => rest.splice(Math.floor(rng() * rest.length), 1)[0]);
+    };
+    const tasten = bekannteTasten(EINSTUFUNG[runde].bis);
+    if (runde === 0) return mische(tasten, tasten, 1, 20, rng);
+    if (runde === 1) return deckendeWoerter(tasten, rng).join(' ');
+    if (runde === 2) {
+      const seite = (s) => T.nomen.filter((w) => umschalt(w[0]) === s);
+      const [links, rechts, gruppen] = [ziehe(seite('links'), 4), ziehe(seite('rechts'), 4), ziehe(T.wortgruppen, 2)];
+      return [...links.flatMap((w, i) => [w, rechts[i]]), ...gruppen].join(' ');
+    }
+    return [...ziehe(T.punkt, 2), ...ziehe(T.komma, 1), ...ziehe(T.alltag, 1)].join(' ');
+  }
+
+  // Erste Runde, die noch etwas überspringen kann; -1, wenn es keine mehr gibt.
+  const naechsteRunde = (stand) => EINSTUFUNG.findIndex((r) => r.bis >= ersteOffene(stand));
+
+  function stufeEin(stand, runde) {
+    for (const l of LEKTIONEN.slice(0, EINSTUFUNG[runde].bis + 1)) stand.bestanden[l.id] ??= { eingestuft: true };
+    return stand;
+  }
+
+  // --- Spiel ---
+  const MAX_SPIELSATZ = 60; // längere Sätze passen nicht in eine Zeile
+
+  // Nur Gelerntes darf fallen. Ohne Fortschritt sind es die Tasten der ersten Lektion.
+  function spielvorrat(stand) {
+    const gelernt = LEKTIONEN.filter((l, i) => i === 0 || stand.bestanden[l.id]);
+    const tasten = gelernt.flatMap((l) => l.neu ?? []);
+    const texte = (stufen) => gelernt.filter((l) => l.texte && stufen.includes(l.stufe)).flatMap((l) => l.texte);
+    return {
+      tasten,
+      woerter: [...new Set([...WOERTER.filter((w) => tippbar(w, tasten)), ...texte([2])])],
+      saetze: texte([3, 4]).filter((s) => s.length <= MAX_SPIELSATZ),
+    };
+  }
+
+  // Meidet nach Möglichkeit Anfangszeichen, die schon im Spielfeld stehen.
+  function spieltext(vorrat, art, anfaenge = [], rng = Math.random) {
+    let text;
+    for (let versuch = 0; versuch < 10; versuch++) {
+      text = art === 'tasten' ? gruppe(vorrat.tasten, vorrat.tasten, 1, 1 + Math.floor(rng() * 3), rng) : waehle(vorrat[art], rng);
+      if (!anfaenge.includes(text[0])) break;
+    }
+    return text;
+  }
+
   // --- Ein Durchlauf ---
   // Bei einem Fehler bleibt die Stelle stehen, bis die richtige Taste kommt.
   const neuerLauf = (text) => ({ text, pos: 0, fehler: new Set(), start: null, ende: null });
@@ -263,6 +331,7 @@ globalThis.Kurs = (() => {
 
   return {
     BESTANDEN_AB, STUFEN, LEKTIONEN, SCHRITTE, WOERTER, schritteVon, finger, grundtaste, umschalt, istGross, bekannteTasten, tippbar, uebungstext, schwaechentext,
-    neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche, istFrei, ersteOffene, schwierigeTasten,
+    neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche,
+    EINSTUFUNG, einstufungstext, naechsteRunde, stufeEin, spielvorrat, spieltext, istFrei, ersteOffene, schwierigeTasten,
   };
 })();

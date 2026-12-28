@@ -174,3 +174,55 @@ test('Schwächenübung setzt Großbuchstaben und Satzzeichen ans Wort', () => {
     assert.doesNotMatch(text, /undefined| {2}/);
   }
 });
+
+test('Einstufungstexte prüfen, was die Runde verspricht', () => {
+  assert.deepEqual(K.EINSTUFUNG.map((r) => r.bis), [4, 13, 19, 22]);
+  K.EINSTUFUNG.forEach((r, runde) => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const text = K.einstufungstext(runde, zufall(seed));
+      assert.ok(text.length >= 50 && text.length <= 200, `${r.name}: ${text.length}`);
+      assert.doesNotMatch(text, /undefined| {2}/);
+      if (runde < 2) {
+        const tasten = K.bekannteTasten(r.bis);
+        assert.ok(K.tippbar(text, [...tasten, ' ']), text);
+        for (const z of tasten) assert.ok(text.includes(z), `${z} fehlt: ${text}`);
+      }
+      if (runde === 2) assert.deepEqual(new Set([...text].map(K.umschalt)), new Set([null, 'links', 'rechts']));
+      if (runde === 3) assert.match(text, /,.*\./);
+    }
+  });
+});
+
+test('Einstufung überspringt Lektionen, ohne echte Ergebnisse zu überschreiben', () => {
+  const stand = K.leererStand();
+  assert.equal(K.naechsteRunde(stand), 0);
+  K.verbuche(stand, { lektion: 'fj', schritt: 'blind', ergebnis: spiele('fjfj') });
+  K.stufeEin(stand, 0);
+  assert.equal(stand.bestanden.fj.prozent, 100);
+  assert.deepEqual(stand.bestanden.gh, { eingestuft: true });
+  assert.deepEqual([K.ersteOffene(stand), K.naechsteRunde(stand)], [5, 1]);
+  K.verbuche(stand, { lektion: 'gh', schritt: 'blind', ergebnis: spiele('ghgh') });
+  assert.equal(stand.bestanden.gh.prozent, 100);
+  assert.equal(stand.bestanden.gh.eingestuft, undefined);
+  K.stufeEin(stand, 3);
+  assert.deepEqual([K.ersteOffene(stand), K.naechsteRunde(stand)], [23, -1]);
+});
+
+test('Im Spiel fällt nur Gelerntes', () => {
+  const stand = K.leererStand();
+  assert.deepEqual(K.spielvorrat(stand), { tasten: ['f', 'j'], woerter: [], saetze: [] });
+  K.stufeEin(stand, 0);
+  const grundreihe = K.spielvorrat(stand);
+  assert.ok(grundreihe.woerter.length >= 10);
+  for (const w of grundreihe.woerter) assert.ok(K.tippbar(w, K.bekannteTasten(4)), w);
+  for (let seed = 1; seed <= 50; seed++) {
+    const t = K.spieltext(grundreihe, 'tasten', [], zufall(seed));
+    assert.ok(t.length >= 1 && t.length <= 3 && K.tippbar(t, grundreihe.tasten), t);
+  }
+  K.stufeEin(stand, 1);
+  assert.ok(K.spielvorrat(stand).woerter.every((w) => w === w.toLowerCase()));
+  K.stufeEin(stand, 3);
+  const viel = K.spielvorrat(stand);
+  assert.ok(viel.woerter.includes('Haus') && viel.saetze.length > 40);
+  assert.ok(viel.saetze.every((s) => s.length <= 60 && !/[?!:;\d]/.test(s)));
+});

@@ -9,11 +9,13 @@
     ueben: 'Jetzt kommen die bekannten Tasten dazu. Schau auf den Text, nicht auf deine Hände. Das Tastaturbild hilft dir.',
     text: 'Schau auf den Text, nicht auf deine Hände. Lies immer ein Wort voraus und tippe gleichmäßig.',
     blind: `Ohne Tastaturbild. Ab ${K.BESTANDEN_AB * 100} % Genauigkeit ist die Lektion bestanden, das Tempo spielt keine Rolle.`,
+    einstufung: 'Tippe, ohne auf die Tastatur zu schauen, sonst steigst du zu weit oben ein. Ab 95 % Genauigkeit kommt der nächste Teil.',
     schwach: 'Diese Übung besteht vor allem aus den Tasten, bei denen du zuletzt oft danebengegriffen hast.',
   };
 
   let stand = K.ladeStand(lies());
-  // aktuell: { index, schritt } im Kurs, { schritt: 'schwach' } für die Schwächenübung, sonst null
+  // aktuell: { index, schritt } im Kurs, { schritt: 'schwach' } für die Schwächenübung,
+  // { schritt: 'einstufung', runde } für den Einstufungstest, sonst null
   let aktuell = null;
   let lauf = null;
   let zeichen = [];
@@ -57,12 +59,13 @@
     const alles = geschafft === K.LEKTIONEN.length;
 
     $('u-titel').textContent = alles ? 'Du hast den ganzen Kurs geschafft'
-      : geschafft ? `${geschafft} von ${K.LEKTIONEN.length} Lektionen geschafft` : 'Blind tippen lernen, Taste für Taste';
+      : geschafft ? `${geschafft} von ${K.LEKTIONEN.length} Lektionen erledigt` : 'Blind tippen lernen, Taste für Taste';
     $('u-text').textContent = alles ? 'Wiederhole einzelne Lektionen, um sicherer zu werden.'
       : geschafft ? `Als Nächstes: ${lektionsName(K.LEKTIONEN[offen])}`
         : 'Du beginnst mit F und J, auf denen deine Zeigefinger ruhen. Jede Lektion bringt ein paar Tasten dazu.';
     $('weiter').textContent = alles ? 'Letzte Lektion wiederholen' : geschafft ? 'Weiterlernen' : 'Erste Lektion starten';
     $('weiter').onclick = () => starteLektion(offen);
+    $('einstufung').hidden = K.naechsteRunde(stand) < 0;
 
     const schwach = K.schwierigeTasten(stand).filter((t) => t.taste !== ' ');
     $('schwaechen').hidden = !stand.fehlerAn || !schwach.length;
@@ -100,7 +103,7 @@
     knopf.type = 'button';
     knopf.disabled = !K.istFrei(stand, i);
     knopf.append(el('span', 'leise', i + 1), l.name ? el('span', '', l.name) : el('span', 'tasten', l.neu.map(gross).join('')),
-      ergebnis ? el('span', 'geschafft', `✓ ${ergebnis.prozent} %`) : el('span', 'leise', knopf.disabled ? 'Noch gesperrt' : 'Offen'));
+      ergebnis ? el('span', 'geschafft', ergebnis.eingestuft ? '✓ übersprungen' : `✓ ${ergebnis.prozent} %`) : el('span', 'leise', knopf.disabled ? 'Noch gesperrt' : 'Offen'));
     knopf.onclick = () => starteLektion(i);
     const li = el('li');
     li.append(knopf);
@@ -114,15 +117,24 @@
     $('l-titel').focus();
   }
 
+  function starteEinstufung(runde) {
+    aktuell = { schritt: 'einstufung', runde };
+    starteLauf();
+    $('l-titel').focus();
+  }
+
   function starteLauf() {
     const { index, schritt } = aktuell;
-    const kurs = schritt !== 'schwach';
+    const kurs = index !== undefined;
     const lektion = K.LEKTIONEN[index];
-    const text = kurs ? K.uebungstext(index, schritt) : K.schwaechentext(stand);
+    const text = kurs ? K.uebungstext(index, schritt)
+      : schritt === 'schwach' ? K.schwaechentext(stand) : K.einstufungstext(aktuell.runde);
     if (!text) return zeigeUebersicht();
     lauf = K.neuerLauf(text);
 
-    $('l-titel').textContent = kurs ? `Lektion ${index + 1}: ${lektionsName(lektion)}` : 'Schwierige Tasten';
+    $('l-titel').textContent = kurs ? `Lektion ${index + 1}: ${lektionsName(lektion)}`
+      : schritt === 'schwach' ? 'Schwierige Tasten'
+        : `Einstufungstest, Teil ${aktuell.runde + 1} von ${K.EINSTUFUNG.length}: ${K.EINSTUFUNG[aktuell.runde].name}`;
     const erster = kurs && schritt === K.schritteVon(lektion)[0].id;
     $('anleitung').textContent = (erster && lektion.hinweis) || (lektion?.texte && schritt === 'ueben' ? ANLEITUNG.text : ANLEITUNG[schritt]);
     $('schritte').hidden = !kurs;
@@ -145,7 +157,7 @@
       return w;
     }));
 
-    $('tastatur-bereich').hidden = schritt === 'blind';
+    $('tastatur-bereich').hidden = ohneTastatur();
     const bekannt = new Set([...(kurs ? K.bekannteTasten(index) : []), ...text].map(K.grundtaste));
     for (const z of text) if (K.umschalt(z)) bekannt.add(`umschalt-${K.umschalt(z)}`);
     document.querySelectorAll('.taste').forEach((t) => t.classList.toggle('unbekannt', !bekannt.has(t.dataset.taste)));
@@ -153,8 +165,10 @@
     $('ergebnis').hidden = true;
     zeige('lektion');
     zeigeStelle();
-    melde(schritt === 'blind' ? 'Leg die Finger in die Grundstellung und tippe los.' : fingerHinweis());
+    melde(ohneTastatur() ? 'Leg die Finger in die Grundstellung und tippe los.' : fingerHinweis());
   }
+
+  const ohneTastatur = () => ['blind', 'einstufung'].includes(aktuell.schritt);
 
   const melde = (text) => { if ($('meldung').textContent !== text) $('meldung').textContent = text; };
 
@@ -191,19 +205,34 @@
       return;
     }
     zeigeStelle();
-    melde(aktuell.schritt === 'blind' ? '' : fingerHinweis());
+    melde(ohneTastatur() ? '' : fingerHinweis());
   });
 
   function zeigeErgebnis() {
     const { index, schritt } = aktuell;
     const e = K.auswertung(lauf);
-    K.verbuche(stand, { lektion: schritt === 'schwach' ? null : K.LEKTIONEN[index].id, schritt, ergebnis: e, datum: new Date().toISOString() });
+    // Eine verpatzte Einstufung zählt nicht mit: Sie enthält Tasten, die noch niemand gelernt haben muss.
+    if (schritt !== 'einstufung' || e.bestanden) {
+      K.verbuche(stand, { lektion: K.LEKTIONEN[index]?.id ?? null, schritt, ergebnis: e, datum: new Date().toISOString() });
+    }
+    if (schritt === 'einstufung' && e.bestanden) K.stufeEin(stand, aktuell.runde);
     sichere();
 
     const naechster = K.SCHRITTE[K.SCHRITTE.findIndex((s) => s.id === schritt) + 1];
     const folgende = K.LEKTIONEN[index + 1];
     let titel = 'Übung geschafft', text = '', knopf, aktion;
-    if (schritt === 'schwach') {
+    if (schritt === 'einstufung') {
+      const runde = K.naechsteRunde(stand);
+      const start = K.ersteOffene(stand);
+      titel = e.bestanden ? 'Teil bestanden' : 'Dein Einstieg steht fest';
+      if (e.bestanden && runde >= 0) {
+        text = 'Diese Lektionen kannst du überspringen.';
+        [knopf, aktion] = ['Weiter mit dem nächsten Teil', () => starteEinstufung(runde)];
+      } else {
+        text = `Du steigst bei Lektion ${start + 1} ein: ${lektionsName(K.LEKTIONEN[start])}.`;
+        [knopf, aktion] = [`Lektion ${start + 1} starten`, () => starteLektion(start)];
+      }
+    } else if (schritt === 'schwach') {
       [knopf, aktion] = ['Zur Übersicht', zeigeUebersicht];
     } else if (schritt !== 'blind') {
       text = e.bestanden ? 'Das sitzt gut. Weiter zum nächsten Schritt.' : 'Lass dir ruhig Zeit: Genau tippen ist wichtiger als schnell tippen.';
@@ -225,6 +254,8 @@
     $('e-tempo').textContent = e.tempo;
     $('e-weiter').textContent = knopf;
     $('e-weiter').onclick = aktion;
+    $('e-nochmal').hidden = schritt === 'einstufung' && e.bestanden;
+    $('e-spiel').hidden = !(schritt === 'blind' && e.bestanden);
     zeigeFehlerliste(e);
     $('uebung').hidden = true;
     $('ergebnis').hidden = false;
@@ -275,11 +306,12 @@
     sichere();
     setzeFehleranzeige();
     if (!aktuell) return zeigeUebersicht();
-    if (!stand.fehlerAn && lauf.ende === null) melde(aktuell.schritt === 'blind' ? '' : fingerHinweis());
+    if (!stand.fehlerAn && lauf.ende === null) melde(ohneTastatur() ? '' : fingerHinweis());
     e.target.blur(); // sonst landet die nächste Leertaste auf dem Schalter
   });
   $('schwaechen').onclick = () => { aktuell = { schritt: 'schwach' }; starteLauf(); $('l-titel').focus(); };
   $('e-nochmal').onclick = () => { starteLauf(); $('l-titel').focus(); };
+  $('einstufung').onclick = () => starteEinstufung(K.naechsteRunde(stand));
   $('zur-uebersicht').onclick = () => { zeigeUebersicht(); $('u-titel').focus(); };
   $('loeschen').onclick = () => {
     if (!confirm('Alle Lektionen, Ergebnisse und Fehlerdaten in diesem Browser löschen?')) return;

@@ -145,6 +145,7 @@ th.zahl, td.zahl { text-align: right; }
 .werte { display: flex; gap: 48px; margin: 24px 0; }
 .werte dt { color: var(--leise); }
 .werte dd { font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.abstand { margin-top: 24px; }
 #ergebnis h2 { margin-top: 24px; }
 
 @media (max-width: 480px) {
