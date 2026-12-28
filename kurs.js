@@ -70,7 +70,7 @@ globalThis.Kurs = (() => {
       }
       const laenge = 3 + Math.floor(rng() * 2);
       let g;
-      do g = gruppe(schwerpunkt, bekannt, anteil, laenge, rng); while (!g.includes(pflicht));
+      do g = gruppe(schwerpunkt, bekannt, anteil, laenge, rng); while (!g.includes(pflicht) || g === gruppen.at(-1));
       gruppen.push(g);
     }
     return gruppen.join(' ');

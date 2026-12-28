@@ -47,6 +47,7 @@ test('Übungen enthalten nur gelernte Tasten und jede neue oft genug', () => {
       assert.ok(K.tippbar(text, erlaubt), `${l.id}/${s.id}: ${text}`);
       assert.doesNotMatch(text, /^ | $| {2}/);
       assert.equal(text.split(' ').length, s.gruppen);
+      if (s.id !== 'kennenlernen') assert.ok(text.split(' ').every((g, n, alle) => g !== alle[n - 1]), text);
       for (const z of l.neu) assert.ok(text.split(z).length - 1 >= 5, `${z} zu selten in ${text}`);
     }
   });
