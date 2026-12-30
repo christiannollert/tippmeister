@@ -245,3 +245,29 @@ test('Überspringen überschreibt kein Ergebnis und geht bis zur letzten Lektion
   assert.equal(Object.keys(stand.bestanden).length, K.LEKTIONEN.length);
   assert.equal(K.ersteOffene(stand), K.LEKTIONEN.length - 1);
 });
+
+test('Neuigkeit erscheint nur bei früheren Nutzern und nur, bis sie gelesen ist', () => {
+  assert.equal(K.neuigkeit(K.ladeStand(null)), null, 'neuer Nutzer');
+
+  // Stand aus einer Version, die noch keine Neuigkeiten kannte
+  const alt = K.leererStand();
+  K.verbuche(alt, { lektion: 'fj', schritt: 'ueben', ergebnis: spiele('fjfj') });
+  delete alt.gesehen;
+  const frueher = K.ladeStand(JSON.stringify(alt));
+  assert.equal(K.neuigkeit(frueher), K.NEUIGKEIT.text);
+
+  K.neuigkeitGelesen(frueher);
+  const wieder = K.ladeStand(JSON.stringify(frueher));
+  assert.equal(K.neuigkeit(wieder), null);
+  wieder.gesehen = K.NEUIGKEIT.nr - 1;
+  assert.equal(K.neuigkeit(wieder), K.NEUIGKEIT.text, 'nächste Neuigkeit');
+});
+
+test('Neuer Nutzer sieht die Neuigkeit auch nach seiner ersten Übung nicht', () => {
+  const nurSchalter = { v: 1, bestanden: {}, tasten: {}, laeufe: [], fehlerAn: false };
+  for (const json of [null, JSON.stringify(nurSchalter)]) {
+    const stand = K.ladeStand(json);
+    K.verbuche(stand, { lektion: 'fj', schritt: 'ueben', ergebnis: spiele('fjfj') });
+    assert.equal(K.neuigkeit(K.ladeStand(JSON.stringify(stand))), null);
+  }
+});

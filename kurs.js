@@ -278,7 +278,18 @@ globalThis.Kurs = (() => {
   }
 
   // --- Fortschritt ---
-  const leererStand = () => ({ v: 1, bestanden: {}, tasten: {}, laeufe: [], fehlerAn: true });
+  // Bei einer echten Neuerung Text ersetzen und nr um 1 erhöhen, sonst sieht ihn niemand.
+  const NEUIGKEIT = { nr: 1, text: 'Du kannst Lektionen jetzt überspringen.' };
+
+  // Wer neu anfängt, kennt nichts Älteres und braucht deshalb keine Neuigkeit.
+  const leererStand = () => ({ v: 1, bestanden: {}, tasten: {}, laeufe: [], fehlerAn: true, gesehen: NEUIGKEIT.nr });
+
+  const neuigkeit = (stand) => (stand.gesehen < NEUIGKEIT.nr ? NEUIGKEIT.text : null);
+
+  function neuigkeitGelesen(stand) {
+    stand.gesehen = NEUIGKEIT.nr;
+    return stand;
+  }
 
   const istObjekt = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
@@ -287,12 +298,17 @@ globalThis.Kurs = (() => {
     try {
       const s = JSON.parse(json);
       if (!istObjekt(s) || s.v !== 1) return leer;
+      const bestanden = istObjekt(s.bestanden) ? s.bestanden : {};
+      const laeufe = Array.isArray(s.laeufe) ? s.laeufe : [];
+      const genutzt = laeufe.length > 0 || Object.keys(bestanden).length > 0;
       return {
         v: 1,
-        bestanden: istObjekt(s.bestanden) ? s.bestanden : {},
+        bestanden,
         tasten: istObjekt(s.tasten) ? s.tasten : {},
-        laeufe: Array.isArray(s.laeufe) ? s.laeufe : [],
+        laeufe,
         fehlerAn: s.fehlerAn !== false,
+        // Stände von vor den Neuigkeiten haben das Feld nicht.
+        gesehen: Number.isInteger(s.gesehen) ? s.gesehen : genutzt ? 0 : leer.gesehen,
       };
     } catch {
       return leer;
@@ -337,7 +353,7 @@ globalThis.Kurs = (() => {
 
   return {
     BESTANDEN_AB, STUFEN, LEKTIONEN, SCHRITTE, WOERTER, schritteVon, finger, grundtaste, umschalt, istGross, bekannteTasten, tippbar, uebungstext, schwaechentext,
-    neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche,
+    neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche, NEUIGKEIT, neuigkeit, neuigkeitGelesen,
     EINSTUFUNG, einstufungstext, naechsteRunde, ueberspringe, stufeEin, spielvorrat, spieltext, istFrei, ersteOffene, schwierigeTasten,
   };
 })();

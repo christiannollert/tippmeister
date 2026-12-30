@@ -59,3 +59,5 @@ Reines HTML, CSS und JavaScript ohne Abhängigkeiten und ohne Bauschritt.
 | `tests/` | Tests, starten mit `npm test` (Node.js nötig) |
 
 Die Skripte sind absichtlich keine ES-Module, denn Browser laden Module nicht aus lokal geöffneten Dateien. Die `id` einer Lektion nicht ändern, daran hängt der gespeicherte Fortschritt.
+
+Nach einer Neuerung den Text von `NEUIGKEIT` in `kurs.js` ersetzen und `nr` um 1 erhöhen. Wer schon geübt hat, sieht ihn dann einmal auf der Startseite.

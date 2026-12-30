@@ -58,6 +58,10 @@
     const geschafft = K.LEKTIONEN.filter((l) => stand.bestanden[l.id]).length;
     const alles = geschafft === K.LEKTIONEN.length;
 
+    const neu = K.neuigkeit(stand);
+    $('neuigkeit').hidden = !neu;
+    $('neuigkeit-text').textContent = neu ?? '';
+
     const mitLuecken = K.LEKTIONEN.some((l) => stand.bestanden[l.id]?.eingestuft);
     $('u-titel').textContent = alles ? (mitLuecken ? 'Alle Lektionen erledigt' : 'Du hast den ganzen Kurs geschafft')
       : geschafft ? `${geschafft} von ${K.LEKTIONEN.length} Lektionen erledigt` : 'Blind tippen lernen, Taste für Taste';
@@ -336,6 +340,12 @@
   });
   $('schwaechen').onclick = () => { aktuell = { schritt: 'schwach' }; starteLauf(); $('l-titel').focus(); };
   $('e-nochmal').onclick = () => { starteLauf(); $('l-titel').focus(); };
+  $('neuigkeit-gelesen').onclick = () => {
+    K.neuigkeitGelesen(stand);
+    sichere();
+    $('neuigkeit').hidden = true;
+    $('u-titel').focus();
+  };
   $('l-ueberspringen').onclick = () => {
     const { index } = aktuell;
     ueberspringe(index);
