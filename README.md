@@ -26,6 +26,7 @@ Bei einem Fehler geht es erst mit der richtigen Taste weiter. Zurücklöschen is
 ## Was noch dabei ist
 
 - **Einstufungstest:** Wer schon tippen kann, überspringt die Lektionen, die er nicht mehr braucht.
+- **Überspringen:** Einzelne Lektionen lassen sich von Hand überspringen und später jederzeit nachholen.
 - **Fehleranzeige:** zeigt die richtige Taste samt Finger und lässt sich oben rechts ausschalten.
 - **Schwierige Tasten:** Aus deinen häufigsten Fehlgriffen entsteht eine eigene Übung.
 - **Fortschritt:** bestandene Lektionen und die letzten zehn Blindläufe mit Genauigkeit und Tempo.

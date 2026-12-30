@@ -205,8 +205,14 @@ globalThis.Kurs = (() => {
   // Erste Runde, die noch etwas überspringen kann; -1, wenn es keine mehr gibt.
   const naechsteRunde = (stand) => EINSTUFUNG.findIndex((r) => r.bis >= ersteOffene(stand));
 
+  // Zählt als erledigt, aber ohne Ergebnis. Ein echtes Ergebnis bleibt erhalten.
+  function ueberspringe(stand, index) {
+    stand.bestanden[LEKTIONEN[index].id] ??= { eingestuft: true };
+    return stand;
+  }
+
   function stufeEin(stand, runde) {
-    for (const l of LEKTIONEN.slice(0, EINSTUFUNG[runde].bis + 1)) stand.bestanden[l.id] ??= { eingestuft: true };
+    for (let i = 0; i <= EINSTUFUNG[runde].bis; i++) ueberspringe(stand, i);
     return stand;
   }
 
@@ -332,6 +338,6 @@ globalThis.Kurs = (() => {
   return {
     BESTANDEN_AB, STUFEN, LEKTIONEN, SCHRITTE, WOERTER, schritteVon, finger, grundtaste, umschalt, istGross, bekannteTasten, tippbar, uebungstext, schwaechentext,
     neuerLauf, tippe, auswertung, leererStand, ladeStand, verbuche,
-    EINSTUFUNG, einstufungstext, naechsteRunde, stufeEin, spielvorrat, spieltext, istFrei, ersteOffene, schwierigeTasten,
+    EINSTUFUNG, einstufungstext, naechsteRunde, ueberspringe, stufeEin, spielvorrat, spieltext, istFrei, ersteOffene, schwierigeTasten,
   };
 })();

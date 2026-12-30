@@ -226,3 +226,22 @@ test('Im Spiel fällt nur Gelerntes', () => {
   assert.ok(viel.woerter.includes('Haus') && viel.saetze.length > 40);
   assert.ok(viel.saetze.every((s) => s.length <= 60 && !/[?!:;\d]/.test(s)));
 });
+
+test('Übersprungene Lektion schaltet die nächste frei und lässt sich später bestehen', () => {
+  const stand = K.leererStand();
+  K.ueberspringe(stand, 0);
+  assert.deepEqual(stand.bestanden.fj, { eingestuft: true });
+  assert.deepEqual([K.istFrei(stand, 1), K.istFrei(stand, 2), K.ersteOffene(stand)], [true, false, 1]);
+  K.verbuche(stand, { lektion: 'fj', schritt: 'blind', ergebnis: spiele('fjfj') });
+  assert.equal(stand.bestanden.fj.prozent, 100);
+  assert.equal(stand.bestanden.fj.eingestuft, undefined);
+});
+
+test('Überspringen überschreibt kein Ergebnis und geht bis zur letzten Lektion', () => {
+  const stand = K.leererStand();
+  K.verbuche(stand, { lektion: 'fj', schritt: 'blind', ergebnis: spiele('fjfj') });
+  K.LEKTIONEN.forEach((l, i) => K.ueberspringe(stand, i));
+  assert.equal(stand.bestanden.fj.prozent, 100);
+  assert.equal(Object.keys(stand.bestanden).length, K.LEKTIONEN.length);
+  assert.equal(K.ersteOffene(stand), K.LEKTIONEN.length - 1);
+});

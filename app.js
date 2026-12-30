@@ -58,9 +58,10 @@
     const geschafft = K.LEKTIONEN.filter((l) => stand.bestanden[l.id]).length;
     const alles = geschafft === K.LEKTIONEN.length;
 
-    $('u-titel').textContent = alles ? 'Du hast den ganzen Kurs geschafft'
+    const mitLuecken = K.LEKTIONEN.some((l) => stand.bestanden[l.id]?.eingestuft);
+    $('u-titel').textContent = alles ? (mitLuecken ? 'Alle Lektionen erledigt' : 'Du hast den ganzen Kurs geschafft')
       : geschafft ? `${geschafft} von ${K.LEKTIONEN.length} Lektionen erledigt` : 'Blind tippen lernen, Taste für Taste';
-    $('u-text').textContent = alles ? 'Wiederhole einzelne Lektionen, um sicherer zu werden.'
+    $('u-text').textContent = alles ? (mitLuecken ? 'Übersprungene Lektionen kannst du jederzeit nachholen.' : 'Wiederhole einzelne Lektionen, um sicherer zu werden.')
       : geschafft ? `Als Nächstes: ${lektionsName(K.LEKTIONEN[offen])}`
         : 'Du beginnst mit F und J, auf denen deine Zeigefinger ruhen. Jede Lektion bringt ein paar Tasten dazu.';
     $('weiter').textContent = alles ? 'Letzte Lektion wiederholen' : geschafft ? 'Weiterlernen' : 'Erste Lektion starten';
@@ -78,7 +79,7 @@
       stufe.open = !alles && K.LEKTIONEN[offen].stufe === n + 1;
       const kopf = el('summary');
       kopf.append(el('h2', '', `Stufe ${n + 1}: ${name}`), el('span', fertig === lektionen.length ? 'geschafft' : 'leise',
-        fertig === lektionen.length ? '✓ geschafft' : `${fertig} von ${lektionen.length}`));
+        fertig === lektionen.length ? '✓ erledigt' : `${fertig} von ${lektionen.length}`));
       const liste = el('ol', 'lektionen');
       liste.append(...lektionen.map(([l, i]) => lektionsZeile(l, i)));
       stufe.append(kopf, liste);
@@ -98,7 +99,7 @@
   }
 
   function lektionsZeile(l, i) {
-    const knopf = el('button');
+    const knopf = el('button', 'zeile');
     const ergebnis = stand.bestanden[l.id];
     knopf.type = 'button';
     knopf.disabled = !K.istFrei(stand, i);
@@ -107,7 +108,24 @@
     knopf.onclick = () => starteLektion(i);
     const li = el('li');
     li.append(knopf);
+    if (!knopf.disabled && !ergebnis) {
+      const weg = el('button', 'ueberspringen', 'Überspringen');
+      weg.type = 'button';
+      weg.setAttribute('aria-label', `Lektion ${i + 1} überspringen`);
+      weg.onclick = () => {
+        ueberspringe(i);
+        zeigeUebersicht();
+        // Die Liste ist neu aufgebaut: beim nächsten Knopf weitermachen, statt oben zu landen.
+        (document.querySelector('.ueberspringen') ?? $('u-titel')).focus();
+      };
+      li.append(weg);
+    }
     return li;
+  }
+
+  function ueberspringe(index) {
+    K.ueberspringe(stand, index);
+    sichere();
   }
 
   // --- Lektion ---
@@ -161,11 +179,17 @@
     const bekannt = new Set([...(kurs ? K.bekannteTasten(index) : []), ...text].map(K.grundtaste));
     for (const z of text) if (K.umschalt(z)) bekannt.add(`umschalt-${K.umschalt(z)}`);
     document.querySelectorAll('.taste').forEach((t) => t.classList.toggle('unbekannt', !bekannt.has(t.dataset.taste)));
+    zeigeUeberspringen();
     $('uebung').hidden = false;
     $('ergebnis').hidden = true;
     zeige('lektion');
     zeigeStelle();
     melde(ohneTastatur() ? 'Leg die Finger in die Grundstellung und tippe los.' : fingerHinweis());
+  }
+
+  function zeigeUeberspringen() {
+    const lektion = K.LEKTIONEN[aktuell.index];
+    $('l-ueberspringen').hidden = !lektion || Boolean(stand.bestanden[lektion.id]);
   }
 
   const ohneTastatur = () => ['blind', 'einstufung'].includes(aktuell.schritt);
@@ -257,6 +281,7 @@
     $('e-nochmal').hidden = schritt === 'einstufung' && e.bestanden;
     $('e-spiel').hidden = !(schritt === 'blind' && e.bestanden);
     zeigeFehlerliste(e);
+    zeigeUeberspringen();
     $('uebung').hidden = true;
     $('ergebnis').hidden = false;
     // Kurz warten, damit ein Tastendruck im Schwung nicht gleich weiterschaltet.
@@ -311,6 +336,13 @@
   });
   $('schwaechen').onclick = () => { aktuell = { schritt: 'schwach' }; starteLauf(); $('l-titel').focus(); };
   $('e-nochmal').onclick = () => { starteLauf(); $('l-titel').focus(); };
+  $('l-ueberspringen').onclick = () => {
+    const { index } = aktuell;
+    ueberspringe(index);
+    if (K.LEKTIONEN[index + 1]) return starteLektion(index + 1);
+    zeigeUebersicht();
+    $('u-titel').focus();
+  };
   $('einstufung').onclick = () => starteEinstufung(K.naechsteRunde(stand));
   $('zur-uebersicht').onclick = () => { zeigeUebersicht(); $('u-titel').focus(); };
   $('loeschen').onclick = () => {
